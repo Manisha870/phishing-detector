@@ -5,11 +5,15 @@ import numpy as np
 
 from pathlib import Path
 
+# PAGE CONFIGURATION
+
 st.set_page_config(
     page_title="Phishing Email Detector",
     page_icon="🛡️",
     layout="wide"
 )
+
+# LOAD MODEL
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR/ "models" / "phishing_pipeline.joblib"
@@ -24,25 +28,46 @@ except FileNotFoundError:
     st.error("Model file not found. Train and save your model first.")
     st.stop()
 
-samples = {
-    "Select a sample": "",
-    "Suspicious sample": """
-    Urgent! Your account has been suspended.
-    Verify your password immediately by clicking
-    the link below to restore access.
-    """,
-    "Normal sample":"""
-    Hello team,
-    Our project meeting is scheduled for tomorrow
-    at 10 AM. Please review the attached report.
-    Regards,
-    Manager
-    """
+LABEL_NAMES ={
+    0: "Class 0",
+    1: "Class 1"
 }
 
-def security_singals(email):
+# SAMPLE EMAILS
+
+samples = {
+        "Suspicious Email": {
+        "subject": "Urgent: Account Suspended",
+        "body": """
+        Dear Customer,
+
+        Your account has been temporarily suspended.
+        Verify your password immediately to restore access.
+
+        Thank you.
+        """
+    },
+
+    "Normal Email": {
+        "subject": "Project Meeting Tomorrow",
+        "body": """
+        Hello Team,
+
+        Our project meeting is scheduled for tomorrow
+        at 10 AM. Please review the attached report.
+
+        Regards,
+        Manager
+        """
+    }
+
+}
+
+# SECURITY ANALYSIS
+
+def security_analysis(email):
     urls = re.findall(
-        r'https?://\S+|www\.\S+',
+        r'https?://[^\s<>"\']+|www\.[^\s<>"\']+',
         email,
         flags= re.IGNORECASE
     )
@@ -54,7 +79,8 @@ def security_singals(email):
     text = email.lower()
 
     urgency_count = sum(
-        text.count(word) for word in urgency_words
+        len(re.findall(r'\b' + re.escape(word) + r'\b', text))
+        for word in urgency_words
     )
 
     letters = [c for c in email if c.isalpha()]
@@ -66,142 +92,237 @@ def security_singals(email):
 
     return len(urls), urgency_count, uppercase_ratio
 
-def get_trigger_phrases(email):
+# EXPLAIN MODEL PREDICTION
 
-    vectorizer = model.named_steps["tfidf"]
-    classifier = model.named_steps["classifier"]
+def get_trigger_phrases(email, prediction):
 
-    if hasattr(classifier, "coef_"):
-        weights = classifier.coef_[0]
-    elif hasattr(classifier, "feature_log_prob_"):
-        weights=(
-            classifier.feature_log_prob_[1] - classifier.feature_log_prob_[0]
+    try:
+        vectorizer = model.named_steps["tfidf"]
+        classifier = model.named_steps["classifier"]
 
+        classes = list(classifier.classes_)
+
+        if hasattr(classifier, "coef_"):
+            weights = np.asarray(classifier.coef_)
+
+            if weights.shape[0]!=1:
+                return []
+            weights = weights[0]
+        elif hasattr(classifier, "feature_log_prob_"):
+            weights=(
+                classifier.feature_log_prob_[1] - classifier.feature_log_prob_[0]
+
+            )
+        else:
+            return[]
+
+        if prediction == classes[0]:
+            weights = -weights
+        vector = vectorizer.transform([email])
+
+        indices = vector.indices
+        values = vector.data
+
+        contributions = values*weights[indices]
+
+        feature_names= vectorizer.get_feature_names_out()
+
+        ranked = sorted(
+            zip(
+                feature_names[indices],
+                contributions
+            ),
+            key=lambda x: x[1],
+            reverse=True
         )
-    else:
+
+        return[
+            (word, score)
+            for word, score in ranked[:5]
+            if score >0
+        ]
+
+    except(KeyError, AttributeError, IndexError, ValueError):
         return[]
 
-    vector = vectorizer.transform([email])
-    feature_names = vectorizer.get_feature_names_out()
 
-    active_indices = vector.indices
-    contributions = vector.data * weights[active_indices]
-
-    ranked= sorted(
-        zip(
-            feature_names[active_indices],contributions
-        ),
-        key=lambda x: abs(x[1]),
-        reverse=True
-    )
-
-    return ranked[:5]
+# HEADER
 
 st.title("🛡️ Phishing Email Detector")
 
 st.write(
-    "Analyze suspicious emails using Machine Learning."
+    "AI-powered email classification using Machine Learning."
+)
+
+st.caption(
+    "Analyze email content and identify patterns associated "
+    "with the classes learned by the model."
 )
 
 st.divider()
-st.subheader("Email Analyzer")
+
+# EMAIL INPUT
+
+st.subheader("📧 Email Analyzer")
 
 sample_choice= st.selectbox(
     "Try a sample email",
-    list(samples.keys())
+    ["Choose a sample"] + list(samples.keys())
 )
 
-email = st.text_area(
-    "Paste email content here",
-    value= samples[sample_choice],
-    height=220,
-    placeholder="Entre email sunject and body..."
-)
+if st.button("Load Selected Sample"):
+    if sample_choice in samples:
+        st.session_state["subject"] = samples[sample_choice]["subject"]
+        st.session_state["body"]= samples[sample_choice]["body"]
 
-if st.button("Analyze Email", type="primary"):
-    if not email.strip():
-        st.warning("Please enter an email.")
     else:
+        st.warning("Please select a sample email. ")
+subject = st.text_input(
+    "Email Subject",
+    key= "subject",
+    placeholder="Entre email subject..."
+)
+
+body= st.text_area(
+    "Email Body",
+    key="body",
+    height=220,
+    placeholder="Paste the complete email content here.."
+)
+
+analyze = st.button(
+    "Analyze Email",
+    type="primary",
+    use_container_width=True
+)
+
+# PREDICTION
+
+if analyze:
+    email=  subject + "\n" + body
+
+    if not email.strip():
+        st. warning("Please enter an email to analyze.")
+    else:
+
         prediction = model.predict([email])[0]
-        classes= model.classes_
-        class_index= list(classes).index(prediction)
+
+        class_name= LABEL_NAMES.get(
+            prediction,
+            str(prediction)
+        )
 
         st.divider()
-        st.subheader("Analysis Result")
+        st.subheader("📊 Analysis Result")
+        st.write("**Predicted Category:**")
+
+        st.markdown(f"##{class_name}")
 
         if hasattr(model, "predict_proba"):
-            probabilities= model.predict_probe([email])[0]
+            probabilities = model.predict_proba([email])[0]
 
-            score= probabilities[class_index]*100
+            predicted_index= list(model.classes_).index(prediction)
+            confidence = probabilities[predicted_index]*100
 
             st.metric(
-                "Predicted Class Score",
-                f"{score:.2f}"
+                "Predicted Class Confidence",
+                f"{confidence:.2f}%"
             )
 
             st.caption(
-                "Model probability for the predicted class. "
-                "It is not necessarily a calibrated real-world risk. "
+                "Model confidence is not necessarily a calibrated "
+                "probability of real-world phishing risk."
             )
+
+            st.write("Class scores")
+
+            for label, probability in zip(
+                model.classes_,
+                probabilities
+            ):
+
+                name= LABEL_NAMES.get(label, str(label))
+
+                st.write(
+                    f"{name}: {probability * 100:.2f}%"
+                )
+
+                st.progress(float(probability))
+
         elif hasattr(model, "decision_function"):
-            decision= np.asarray(
+            margin = np.asarray(
                 model.decision_function([email])
             ).ravel()[0]
 
             st.metric(
                 "Decision Margin",
-                f"{decision:.3f}"
+                f"{margin:.3f}"
             )
-
             st.caption(
-                "This is an SVM decision score, not a probability."
+                "Decision margin is not a probability."
             )
 
-        else:
-            st.info("This model does not provide a confidence score. ")
+        # SECURITY SIGNALS
 
-        st.write(f"**Predicted label: {prediction}**")
-
-        st.info(
-            "Label 0/1 meanings must be verified against "
-            "the original dataset documentation."
-        )
+        st.divider()
 
         st.subheader("Security Signals")
 
-        url_count, urgency_count, uppercase_ratio = (
-            security_singals(email)
+        url_count, urgency_count, uppercase_ratio =(
+            security_analysis(email)
         )
 
         col1, col2, col3 = st.columns(3)
 
-        col1.metric("URLs detected", url_count)
-        col2.metric("Urgency keywords", urgency_count)
-        col3.metric("Uppercase ratio", f"{uppercase_ratio:.1f}%")
+        col1.metric(
+            "URLs Detected",
+            url_count
+        )
 
-        st.subheader("Important Email Phrases")
+        col2.metric(
+            "Urgency Keywords",
+            urgency_count
+        )
 
-        phrases= get_trigger_phrases(email)
+        col3.metric(
+            "Uppercase Ratio",
+            f"{uppercase_ratio:.1f}%"
+        )
+
+        # MODEL EXPLANATION
+
+        st.divider()
+        st.subheader("Important Trigger Phrases")
+
+        phrases= get_trigger_phrases(
+            email,
+            prediction
+        )
 
         if phrases:
             for phrase, contribution in phrases:
 
-                direction =(
-                    "Supports Class 1"
-                    if contribution > 0
-                    else "Supports Class 0"
-                )
-
                 st.write(
-                    f"- **{phrases}** -{direction}"
+                    f"• **{phrase}** "
+                    f"(Contribution:{contribution:.4f})"
                 )
-
         else:
-            st.write("Trigger phrase explanation unavailable.")
+            st.info(
+                "Feature explanation are unavailable for this model."
+            )
+
+        # DISCLAIMER
+
+        st.divider()
+        st.caption(
+            "This application is an experimental ML classifier. "
+            "It does not guarantee that an email is safe or malicious."
+            "Model prediction should not replace security verification."
+        )
+
+# FOOTER
 
 st.divider()
-
 st.caption(
     "AI-Based Phishing Email Detection | Machine Learning Project"
 )
-                
