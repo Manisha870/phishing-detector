@@ -5,6 +5,8 @@ import numpy as np
 
 from pathlib import Path
 
+from src.features import analyze_email_security
+
 # PAGE CONFIGURATION
 
 st.set_page_config(
@@ -288,6 +290,65 @@ if analyze:
             "Uppercase Ratio",
             f"{uppercase_ratio:.1f}%"
         )
+
+        # ADVANCE THREAT ANALYSIS
+
+        st.divider()
+        st.subheader("Advanced Threat Analysis")
+        security_report = analyze_email_security(email)
+
+        col1,col2,col3 = st.columns(3)
+
+        col1.metric(
+            "Total URLs",
+            security_report["total_urls"]
+        )
+
+        col2.metric(
+            "Flagged URLs",
+            security_report["suspicious_urls"]
+        )
+
+        col3.metric(
+            "URL Indicators",
+            security_report["total_url_flags"]
+        )
+
+        # URL DETAILS
+
+        st.markdown("### URL Analysis")
+
+        if security_report["url_result"]:
+            for result in security_report["url_result"]:
+                with st.expander(result["url"]):
+                    if result["flags"]:
+                        for flag in result["flags"]:
+                            st.warning(flag)
+
+                    else:
+                        st.success(
+                            "No URL pattern indicators detected."
+                        )
+
+        else:
+            st.info("No URLs detected in this email.")
+
+        # KEYWORD DETAILS
+
+        st.markdown("### Suspicious Language")
+
+        keyword_results = security_report["keyword_results"]
+
+        if keyword_results:
+            for category, words in keyword_results.items():
+                st.write(f"**{category}**")
+
+                for word in words:
+                    st.write(f"-{word}")
+        else:
+            st.success(
+                "No configured suspicious phrases detected."
+            )
 
         # MODEL EXPLANATION
 
