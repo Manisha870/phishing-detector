@@ -7,6 +7,8 @@ from pathlib import Path
 
 from src.features import analyze_email_security
 
+from src.explainability import get_feature_contributions
+
 # PAGE CONFIGURATION
 
 st.set_page_config(
@@ -352,25 +354,74 @@ if analyze:
 
         # MODEL EXPLANATION
 
+        # st.divider()
+        # st.subheader("Important Trigger Phrases")
+
+        # phrases= get_trigger_phrases(
+        #     email,
+        #     prediction
+        # )
+
+        # if phrases:
+        #     for phrase, contribution in phrases:
+
+        #         st.write(
+        #             f"• **{phrase}** "
+        #             f"(Contribution:{contribution:.4f})"
+        #         )
+        # else:
+        #     st.info(
+        #         "Feature explanation are unavailable for this model."
+        #     )
+
+        # EXPLAINABLE AI
+
         st.divider()
-        st.subheader("Important Trigger Phrases")
+        st.subheader("Explainable AI")
 
-        phrases= get_trigger_phrases(
-            email,
-            prediction
+        st.write(
+            "Understand which email features influenced "
+            "the machine learning prediction."
         )
+        try:
 
-        if phrases:
-            for phrase, contribution in phrases:
+            explanation = get_feature_contributions(model, email)
 
-                st.write(
-                    f"• **{phrase}** "
-                    f"(Contribution:{contribution:.4f})"
-                )
-        else:
-            st.info(
-                "Feature explanation are unavailable for this model."
+            col1, col2 = st.columns(2)
+
+            with col1:
+                st.markdown("### Supporting Features")
+
+                if explanation["supporting"]:
+                    for item in explanation["supporting"]:
+                        st.success(
+                            f'{item["word"]}'
+                            f'(+{item["contribution"]:.4f})'
+                        )
+                else:
+                    st.info("No supporting features found.")
+
+            with col2:
+                st.markdown("### Opposing features")
+
+                if explanation["opposing"]:
+                    for item in explanation["opposing"]:
+                        st.warning(
+                            f'{item["word"]}'
+                            f'({item["contribution"]:.4f})'
+                        )
+
+                else:
+                    st.info("No opposing features found.")
+
+            st.caption(
+                "Feature contribution are model-based explanations,"
+                "not proof that a particular word indicates phishing."
             )
+
+        except( ValueError, AttributeError, KeyError) as error:
+
+            st.warning(f"Explanation unavailable: {error}")
 
         # DISCLAIMER
 
