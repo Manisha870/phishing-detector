@@ -1,0 +1,54 @@
+
+PHISHING EMAIL DETECTOR
+GENERALIZATION TESTING REPORT
+
+Selected Algorithm: Linear Support Vector Machine
+
+1. Validation Results
+Accuracy: 99.08%
+Precision: 98.94%
+Recall: 99.30%
+F1 Score: 99.12%
+
+2. Exact Training-Testing Overlap
+Training samples: 65661
+Testing samples: 16416
+Exact duplicate emails across sets: 0
+
+3. Incorrect Predictions
+File exists: True
+Total incorrect predictions: 151
+     Actual  Predicted                                              Email
+40        0          1  joseph brennan vupzesmcolumbiaedu worked well ...
+75        0          1  diveintomark rssfeedsspamassassintaintorg url ...
+136       0          1  iso2022jpbgyrcmetfbcehp04bkei hitoopentextcom ...
+574       0          1  aio shin qysavczgmailcom hi group possible att...
+581       1          0  human resources industrial relation occupation...
+646       0          1  welcome aol instant messenger welcome aol inst...
+732       0          1  happy friday hr cookies hr wishing happy frida...
+757       0          1  massimiliano marini vualinuxtimeit hint might ...
+938       0          1  daryl c w oshea wlbpaliggfaddostechca rceejkej...
+951       0          1  important video announcement important video a...
+
+4. New Email Testing
+Tested on manually written email examples.
+Predictions were inspected as a basic sanity check.
+
+Email 1
+Predicted class: 0
+Decision score: -1.6156
+
+Email 2
+Predicted class: 1
+Decision score: 1.9758
+
+Email 3
+Predicted class: 1
+Decision score: 0.3166
+
+5. Limitations
+- New examples do not have verified ground-truth labels.
+- The original meanings of classes 0 and 1 must be confirmed.
+- Random splitting may not measure performance on emails
+  from completely different sources.
+- External dataset evaluation is still required.
